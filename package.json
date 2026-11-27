@@ -1,0 +1,11 @@
+{
+  "name": "day-night-clock",
+  "version": "1.0.0",
+  "description": "Horloge 24 heures avec la nuit qui suit le lever et le coucher du soleil",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "npx --yes serve ."
+  },
+  "license": "MIT"
+}

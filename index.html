@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Horloge jour / nuit 24 h</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main>
+    <h1>Horloge jour / nuit 24 h</h1>
+
+    <div class="layout">
+      <svg id="clock" viewBox="-200 -200 400 400" role="img" aria-labelledby="clock-title">
+        <title id="clock-title">Horloge 24 heures : midi en haut, minuit en bas, la nuit en sombre</title>
+        <defs>
+          <clipPath id="face-clip"><circle r="180"></circle></clipPath>
+        </defs>
+        <g clip-path="url(#face-clip)">
+          <circle class="day" r="180"></circle>
+          <path id="twilight" class="twilight"></path>
+          <path id="night" class="night"></path>
+        </g>
+        <g id="boundaries"></g>
+        <g id="ticks"></g>
+        <g id="numbers"></g>
+        <circle class="rim" r="180"></circle>
+        <g id="hand">
+          <line class="hand-line" x1="0" y1="0" x2="0" y2="-150"></line>
+          <circle class="hand-tip" cx="0" cy="-150" r="9"></circle>
+        </g>
+        <circle class="pivot" r="6"></circle>
+        <text id="digital" class="digital" y="58"></text>
+        <text id="digital-date" class="digital-date" y="78"></text>
+      </svg>
+
+      <aside class="panel">
+        <section>
+          <h2>Soleil</h2>
+          <dl id="info"></dl>
+        </section>
+
+        <section>
+          <h2>Tests</h2>
+          <label class="field">
+            <span>Date</span>
+            <span class="row">
+              <button type="button" id="prev-day" title="Jour précédent">◀</button>
+              <input type="date" id="date-input">
+              <button type="button" id="next-day" title="Jour suivant">▶</button>
+            </span>
+          </label>
+          <button type="button" id="today">Revenir à aujourd'hui</button>
+
+          <label class="field">
+            <span>Heure</span>
+            <span class="row">
+              <label class="check"><input type="checkbox" id="live" checked> temps réel</label>
+              <output id="time-output"></output>
+            </span>
+            <input type="range" id="time-input" min="0" max="1439" step="1" disabled>
+          </label>
+        </section>
+
+        <section>
+          <h2>Lieu</h2>
+          <label class="field">
+            <span>Ville</span>
+            <select id="preset">
+              <option value="">— personnalisé —</option>
+              <option value="48.8566,2.3522">Paris</option>
+              <option value="43.2965,5.3698">Marseille</option>
+              <option value="50.6292,3.0573">Lille</option>
+              <option value="48.3904,-4.4861">Brest</option>
+              <option value="69.6496,18.956">Tromsø (nuit / jour polaire)</option>
+            </select>
+          </label>
+          <div class="row">
+            <label class="field small"><span>Latitude</span><input type="number" id="lat" step="0.0001" min="-90" max="90"></label>
+            <label class="field small"><span>Longitude</span><input type="number" id="lon" step="0.0001" min="-180" max="180"></label>
+          </div>
+          <button type="button" id="geolocate">📍 Utiliser ma position</button>
+          <p class="note" id="tz-note"></p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="js/sun.js"></script>
+  <script src="js/clock.js"></script>
+</body>
+</html>
