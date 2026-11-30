@@ -11,7 +11,7 @@
     <h1>Horloge jour / nuit 24 h</h1>
 
     <div class="layout">
-      <svg id="clock" viewBox="-200 -200 400 400" role="img" aria-labelledby="clock-title">
+      <svg id="clock" viewBox="-212 -212 424 424" role="img" aria-labelledby="clock-title">
         <title id="clock-title">Horloge 24 heures : midi en haut, minuit en bas, la nuit en sombre</title>
         <defs>
           <clipPath id="face-clip"><circle r="180"></circle></clipPath>
@@ -21,6 +21,8 @@
           <path id="twilight" class="twilight"></path>
           <path id="night" class="night"></path>
         </g>
+        <circle class="ring-track" r="196"></circle>
+        <g id="sun-ring"></g>
         <g id="boundaries"></g>
         <g id="ticks"></g>
         <g id="numbers"></g>
@@ -38,6 +40,12 @@
         <section>
           <h2>Soleil</h2>
           <dl id="info"></dl>
+          <p class="legend">
+            Couronne extérieure, heure par heure :
+            <span><i class="sw sun"></i>soleil</span>
+            <span><i class="sw cloud"></i>nuages</span>
+            <span><i class="sw track"></i>nuit / pas de donnée</span>
+          </p>
         </section>
 
         <section>
@@ -87,6 +95,7 @@
   </main>
 
   <script src="js/sun.js"></script>
+  <script src="js/weather.js"></script>
   <script src="js/clock.js"></script>
 </body>
 </html>

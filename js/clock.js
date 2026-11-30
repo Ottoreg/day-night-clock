@@ -53,6 +53,7 @@
     manualMinutes: 12 * 60,
     location: loadLocation(),
     sun: null, // résultat de calcul pour la date / le lieu
+    weather: { status: 'idle', data: null, error: null }, // ensoleillement Open-Meteo
   };
 
   function loadLocation() {
@@ -72,6 +73,12 @@
   function selectedNoon() {
     const [y, m, d] = state.date.split('-').map(Number);
     return new Date(y, m - 1, d, 12, 0, 0);
+  }
+
+  /** Minuit local du jour choisi et minuit local suivant (en ms). */
+  function selectedDayBounds() {
+    const [y, m, d] = state.date.split('-').map(Number);
+    return [new Date(y, m - 1, d).getTime(), new Date(y, m - 1, d + 1).getTime()];
   }
 
   const hoursOf = (date) => date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
@@ -143,6 +150,8 @@
     for (const n of numbers) n.node.classList.toggle('on-dark', isNight(n.h));
 
     renderInfo();
+    renderRing();
+    scheduleWeather();
   }
 
   const fmtTime = (d) => (d ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—');
@@ -164,6 +173,7 @@
       ['Coucher', s.polar ? '—' : fmtTime(s.sunset)],
       ['Durée du jour', fmtDuration(dayHours)],
       ['Durée de la nuit', fmtDuration(24 - dayHours)],
+      ['Ensoleillement', sunshineText(dayHours)],
       ['Midi solaire', fmtTime(s.solarNoon)],
       ['Aube civile', fmtTime(s.dawn)],
       ['Crépuscule civil', fmtTime(s.dusk)],
@@ -177,6 +187,125 @@
       dd.textContent = v;
       dl.append(dt, dd);
     }
+  }
+
+  // ---------- Couronne d'ensoleillement ----------
+
+  const R_RING_IN = 186;
+  const R_RING_OUT = 206;
+  const SUN_RGB = [255, 194, 26];
+  const CLOUD_RGB = [163, 169, 184];
+
+  /** Intervalles [début, fin] (en heures) où le soleil est levé. */
+  function dayIntervals() {
+    const s = state.sun;
+    if (s.polar === 'day') return [[0, 24]];
+    if (s.polar === 'night') return [];
+    const rise = hoursOf(s.sunrise);
+    const set = hoursOf(s.sunset);
+    return rise < set ? [[rise, set]] : [[0, set], [rise, 24]];
+  }
+
+  /** Portion de couronne entre h1 et h2 (moins de 12 h). */
+  function ringPath(h1, h2) {
+    const o1 = point(h1, R_RING_OUT);
+    const o2 = point(h2, R_RING_OUT);
+    const i2 = point(h2, R_RING_IN);
+    const i1 = point(h1, R_RING_IN);
+    return `M${o1.x} ${o1.y} A${R_RING_OUT} ${R_RING_OUT} 0 0 0 ${o2.x} ${o2.y} ` +
+      `L${i2.x} ${i2.y} A${R_RING_IN} ${R_RING_IN} 0 0 1 ${i1.x} ${i1.y} Z`;
+  }
+
+  const mix = (ratio) =>
+    `rgb(${CLOUD_RGB.map((c, i) => Math.round(c + (SUN_RGB[i] - c) * ratio)).join(',')})`;
+
+  function renderRing() {
+    const g = $('sun-ring');
+    g.replaceChildren();
+    g.classList.toggle('loading', state.weather.status === 'loading');
+    const data = state.weather.data;
+    if (!data) return;
+
+    const days = dayIntervals();
+    const [, dayEnd] = selectedDayBounds();
+    for (const { startMs, endMs, sunshine, cloud } of data.hours) {
+      if (sunshine === null) continue;
+      // Heures d'horloge locale (un jour de changement d'heure peut en compter 23 ou 25).
+      const slot = {
+        start: hoursOf(new Date(startMs)),
+        end: endMs >= dayEnd ? 24 : hoursOf(new Date(endMs)) || 24,
+      };
+      if (slot.end <= slot.start) continue;
+      // Ne colorier que la partie de l'heure où le soleil est levé.
+      const parts = days
+        .map(([a, b]) => [Math.max(a, slot.start), Math.min(b, slot.end)])
+        .filter(([a, b]) => b - a > 1 / 60);
+      const daySeconds = parts.reduce((sum, [a, b]) => sum + (b - a) * 3600, 0);
+      if (!daySeconds) continue;
+      const ratio = Math.min(1, sunshine / daySeconds);
+      const label =
+        `${pad(Math.floor(slot.start))} h – ${pad(Math.floor(slot.end) % 24)} h : ` +
+        `${Math.round(sunshine / 60)} min de soleil` +
+        (cloud === null ? '' : `, nuages ${Math.round(cloud)} %`);
+      for (const [a, b] of parts) {
+        const path = el('path', { class: 'ring-seg', d: ringPath(a, b), fill: mix(ratio) }, g);
+        el('title', {}, path).textContent = label;
+      }
+    }
+  }
+
+  function sunshineText(dayHours) {
+    const w = state.weather;
+    if (w.status === 'loading') return 'chargement…';
+    if (w.status === 'error') return `indisponible (${w.error})`;
+    if (!w.data) return '—';
+    if (w.data.sunshine === null) return 'pas de donnée';
+    const hours = w.data.sunshine / 3600;
+    const pct = dayHours > 0 ? ` (${Math.round((100 * hours) / dayHours)} %)` : '';
+    const kind =
+      w.data.source === 'archive' ? 'archive'
+        : state.date < isoDate(new Date()) ? 'passé' : 'prévision';
+    return `${fmtDuration(hours)}${pct} · ${kind}`;
+  }
+
+  // ---------- Chargement des données Open-Meteo ----------
+
+  let weatherTimer = null;
+  let weatherAbort = null;
+
+  /** Charge l'ensoleillement après un court délai (évite une requête par clic sur ◀ ▶). */
+  function scheduleWeather() {
+    clearTimeout(weatherTimer);
+    if (weatherAbort) weatherAbort.abort();
+    state.weather = { status: 'loading', data: state.weather.data, error: null };
+    renderInfo();
+    renderRing();
+    weatherTimer = setTimeout(loadWeather, 300);
+  }
+
+  function loadWeather() {
+    const { lat, lon } = state.location;
+    const [dayStartMs, dayEndMs] = selectedDayBounds();
+    const controller = (weatherAbort = new AbortController());
+    Weather.fetchSunshine({
+      lat, lon, dayStartMs, dayEndMs,
+      isoDate: state.date,
+      todayIso: isoDate(new Date()),
+      signal: controller.signal,
+    })
+      .then((data) => {
+        state.weather = { status: 'ok', data, error: null };
+      })
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        const msg = err instanceof TypeError ? 'pas de connexion' : err.message;
+        state.weather = { status: 'error', data: null, error: msg };
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        renderInfo();
+        renderRing();
+      });
   }
 
   // ---------- Aiguille ----------
