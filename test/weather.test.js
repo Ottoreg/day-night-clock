@@ -37,7 +37,9 @@ function fakeResponse(startIso) {
     time.push(new Date(t0 + i * H).toISOString().slice(0, 16));
     sun.push(i);
   }
-  return { hourly: { time, sunshine_duration: sun, cloud_cover: sun.map(() => 50) } };
+  // Rayonnement en cloche centré sur 12 h UTC (index 36).
+  const radiation = sun.map((i) => Math.max(0, 800 - 100 * Math.abs(i - 36)));
+  return { hourly: { time, shortwave_radiation: radiation, sunshine_duration: sun, cloud_cover: sun.map(() => 50) } };
 }
 
 test('Paris en hiver (UTC+1) : 24 créneaux de 00 h à 24 h locales', () => {
@@ -50,6 +52,10 @@ test('Paris en hiver (UTC+1) : 24 créneaux de 00 h à 24 h locales', () => {
   // « 2026-11-30T00:00 » UTC = 01:00 locale : couvre 00 h – 01 h locales → index 24.
   assert.strictEqual(r.hours[0].sunshine, 24);
   assert.strictEqual(r.sunshine, (24 + 47) * 12);
+  // 800 + 2 × (700 + 600 + … + 100) = 6400 Wh/m² ; « 12:00Z » couvre 11 h – 12 h UTC.
+  assert.strictEqual(r.energy, 6400);
+  assert.deepStrictEqual(r.peak, { startMs: Date.parse('2026-11-30T11:00Z'), radiation: 800 });
+  assert.strictEqual(r.hours[12].radiation, 800); // 12 h – 13 h locales = 11 h – 12 h UTC
 });
 
 test('passage à l’heure d’été : journée de 23 heures', () => {
@@ -69,7 +75,12 @@ test('passage à l’heure d’hiver : journée de 25 heures', () => {
 test('valeurs manquantes et erreurs de l’API', () => {
   const json = fakeResponse('2026-11-29');
   json.hourly.sunshine_duration = json.hourly.sunshine_duration.map(() => null);
+  delete json.hourly.shortwave_radiation;
   const r = parseResponse(json, Date.parse('2026-11-30T00:00Z'), Date.parse('2026-12-01T00:00Z'));
   assert.strictEqual(r.sunshine, null);
+  assert.strictEqual(r.energy, null);
+  assert.strictEqual(r.peak, null);
   assert.throws(() => parseResponse({ error: true, reason: 'Limite atteinte' }, 0, 1), /Limite atteinte/);
+  const limit = { error: true, reason: 'Daily API request limit exceeded. Please try again tomorrow.' };
+  assert.throws(() => parseResponse(limit, 0, 1), /limite de requêtes/);
 });

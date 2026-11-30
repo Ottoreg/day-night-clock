@@ -8,7 +8,8 @@ Horloge à cadran 24 heures inspirée d'un croquis :
 - une bande intermédiaire montre le **crépuscule civil** (soleil entre 0° et −6° sous l'horizon) ;
 - deux traits partent du centre vers le lever et le coucher, comme sur le dessin ;
 - une **couronne d'ensoleillement** autour du cadran montre, heure par heure,
-  le soleil réel (jaune) ou les nuages (gris), avec le total de la journée.
+  la force du soleil (rayonnement en W/m², écrit dans chaque tranche), du gris
+  pâle (ciel couvert) à l'orange vif (plein soleil d'été).
 
 ## Ensoleillement
 
@@ -19,9 +20,14 @@ appelé directement depuis le navigateur) :
 - avant : archive historique (réanalyse ERA5, depuis 1940) ;
 - au-delà de J+14 : pas de données.
 
-Chaque créneau horaire est coloré de gris à jaune selon la part de soleil
-pendant la partie de l'heure où le soleil est levé. Survoler un créneau
-affiche les minutes de soleil et la couverture nuageuse.
+Chaque tranche horaire affiche le **rayonnement solaire global moyen** de
+l'heure (W/m², ce que reçoit une surface horizontale) : environ 100 par ciel
+couvert, 200–300 un beau jour d'hiver, 800–900 à midi en plein été.
+La couleur suit la même échelle (légende dans le panneau). Survoler une
+tranche affiche aussi les minutes de soleil et la couverture nuageuse.
+
+Le panneau donne pour la journée : la durée d'ensoleillement, l'énergie
+solaire reçue (kWh/m²) et l'heure la plus forte.
 Les données sont demandées en UTC puis converties en heure locale, pour
 rester justes de part et d'autre du changement d'heure.
 

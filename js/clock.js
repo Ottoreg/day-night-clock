@@ -174,6 +174,8 @@
       ['Durée du jour', fmtDuration(dayHours)],
       ['Durée de la nuit', fmtDuration(24 - dayHours)],
       ['Ensoleillement', sunshineText(dayHours)],
+      ['Énergie solaire', energyText()],
+      ['Heure la plus forte', peakText()],
       ['Midi solaire', fmtTime(s.solarNoon)],
       ['Aube civile', fmtTime(s.dawn)],
       ['Crépuscule civil', fmtTime(s.dusk)],
@@ -193,8 +195,15 @@
 
   const R_RING_IN = 186;
   const R_RING_OUT = 206;
-  const SUN_RGB = [255, 194, 26];
-  const CLOUD_RGB = [163, 169, 184];
+  /** Échelle de couleur du rayonnement solaire (W/m²) : gris pâle → jaune → orange. */
+  const RADIATION_SCALE = [
+    [0, [196, 200, 212]],
+    [100, [236, 226, 170]],
+    [300, [255, 214, 74]],
+    [600, [255, 166, 0]],
+    [900, [240, 96, 0]],
+  ];
+  const RADIATION_MAX = RADIATION_SCALE[RADIATION_SCALE.length - 1][0];
 
   /** Intervalles [début, fin] (en heures) où le soleil est levé. */
   function dayIntervals() {
@@ -216,8 +225,29 @@
       `L${i2.x} ${i2.y} A${R_RING_IN} ${R_RING_IN} 0 0 1 ${i1.x} ${i1.y} Z`;
   }
 
-  const mix = (ratio) =>
-    `rgb(${CLOUD_RGB.map((c, i) => Math.round(c + (SUN_RGB[i] - c) * ratio)).join(',')})`;
+  function radiationColor(w) {
+    const v = Math.max(0, Math.min(RADIATION_MAX, w));
+    let i = 1;
+    while (RADIATION_SCALE[i][0] < v) i++;
+    const [v0, c0] = RADIATION_SCALE[i - 1];
+    const [v1, c1] = RADIATION_SCALE[i];
+    const t = (v - v0) / (v1 - v0);
+    return `rgb(${c0.map((c, k) => Math.round(c + (c1[k] - c) * t)).join(',')})`;
+  }
+
+  /** Légende : dégradé construit à partir de la même échelle. */
+  function buildLegend() {
+    const stops = RADIATION_SCALE.map(([v]) => `${radiationColor(v)} ${(100 * v) / RADIATION_MAX}%`);
+    $('legend-bar').style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+    $('legend-ticks').replaceChildren(
+      ...RADIATION_SCALE.map(([v]) => {
+        const span = document.createElement('span');
+        span.textContent = v;
+        span.style.left = `${(100 * v) / RADIATION_MAX}%`;
+        return span;
+      })
+    );
+  }
 
   function renderRing() {
     const g = $('sun-ring');
@@ -228,8 +258,8 @@
 
     const days = dayIntervals();
     const [, dayEnd] = selectedDayBounds();
-    for (const { startMs, endMs, sunshine, cloud } of data.hours) {
-      if (sunshine === null) continue;
+    for (const { startMs, endMs, radiation, sunshine, cloud } of data.hours) {
+      if (radiation === null) continue;
       // Heures d'horloge locale (un jour de changement d'heure peut en compter 23 ou 25).
       const slot = {
         start: hoursOf(new Date(startMs)),
@@ -240,18 +270,39 @@
       const parts = days
         .map(([a, b]) => [Math.max(a, slot.start), Math.min(b, slot.end)])
         .filter(([a, b]) => b - a > 1 / 60);
-      const daySeconds = parts.reduce((sum, [a, b]) => sum + (b - a) * 3600, 0);
-      if (!daySeconds) continue;
-      const ratio = Math.min(1, sunshine / daySeconds);
+      if (!parts.length) continue;
+      const value = Math.round(radiation);
       const label =
-        `${pad(Math.floor(slot.start))} h – ${pad(Math.floor(slot.end) % 24)} h : ` +
-        `${Math.round(sunshine / 60)} min de soleil` +
+        `${pad(Math.floor(slot.start))} h – ${pad(Math.floor(slot.end) % 24)} h : ${value} W/m²` +
+        (sunshine === null ? '' : `, ${Math.round(sunshine / 60)} min de soleil`) +
         (cloud === null ? '' : `, nuages ${Math.round(cloud)} %`);
       for (const [a, b] of parts) {
-        const path = el('path', { class: 'ring-seg', d: ringPath(a, b), fill: mix(ratio) }, g);
+        const path = el('path', { class: 'ring-seg', d: ringPath(a, b), fill: radiationColor(radiation) }, g);
         el('title', {}, path).textContent = label;
       }
+      // Valeur écrite dans la tranche, si elle est assez large.
+      const [a, b] = parts.reduce((best, p) => (p[1] - p[0] > best[1] - best[0] ? p : best));
+      if (b - a >= 0.45 && value >= 1) {
+        const p = point((a + b) / 2, (R_RING_IN + R_RING_OUT) / 2);
+        const text = el('text', { class: 'ring-value', x: p.x, y: p.y }, g);
+        text.textContent = value;
+        el('title', {}, text).textContent = label;
+      }
     }
+  }
+
+  function energyText() {
+    const d = state.weather.status === 'ok' && state.weather.data;
+    if (!d || d.energy === null) return '—';
+    const kwh = d.energy / 1000;
+    return `${kwh.toLocaleString('fr-FR', { maximumFractionDigits: kwh < 1 ? 2 : 1 })} kWh/m²`;
+  }
+
+  function peakText() {
+    const d = state.weather.status === 'ok' && state.weather.data;
+    if (!d || !d.peak || d.peak.radiation < 1) return '—';
+    const h = new Date(d.peak.startMs).getHours();
+    return `${Math.round(d.peak.radiation)} W/m² (${pad(h)} h – ${pad((h + 1) % 24)} h)`;
   }
 
   function sunshineText(dayHours) {
@@ -443,6 +494,7 @@
   // ---------- Démarrage ----------
 
   buildFace();
+  buildLegend();
   bindControls();
   $('lat').value = state.location.lat;
   $('lon').value = state.location.lon;

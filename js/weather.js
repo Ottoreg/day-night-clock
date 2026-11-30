@@ -4,8 +4,11 @@
  * - API « forecast » : de J-91 à J+14 (passé récent + prévisions)
  * - API « archive »  : historique depuis 1940 (réanalyse ERA5)
  *
- * Les valeurs horaires `sunshine_duration` (secondes) et `cloud_cover` (%)
- * portent sur l'heure qui PRÉCÈDE l'horodatage : « 13:00 » = 12 h – 13 h.
+ * Valeurs horaires utilisées, toutes portant sur l'heure qui PRÉCÈDE
+ * l'horodatage (« 13:00 » = 12 h – 13 h) :
+ * - `shortwave_radiation` : rayonnement solaire global moyen (W/m²), la « force » du soleil
+ * - `sunshine_duration`   : secondes de soleil dans l'heure
+ * - `cloud_cover`         : couverture nuageuse (%)
  *
  * Les données sont demandées en UTC puis converties en heure locale par le
  * navigateur : Open-Meteo applique un seul décalage horaire à toute une
@@ -42,7 +45,7 @@
     const params = new URLSearchParams({
       latitude: lat.toFixed(4),
       longitude: lon.toFixed(4),
-      hourly: 'sunshine_duration,cloud_cover',
+      hourly: 'shortwave_radiation,sunshine_duration,cloud_cover',
       timezone: 'GMT',
       start_date: shiftIso(isoDate, -1),
       end_date: shiftIso(isoDate, 1),
@@ -54,25 +57,45 @@
    * Garde les créneaux horaires compris dans [dayStartMs, dayEndMs]
    * (minuit local → minuit local suivant).
    * @returns {{
-   *   hours: Array<{startMs: number, endMs: number, sunshine: number|null, cloud: number|null}>,
-   *   sunshine: number|null   // secondes de soleil sur la journée
+   *   hours: Array<{startMs, endMs, radiation: number|null, sunshine: number|null, cloud: number|null}>,
+   *   sunshine: number|null,  // secondes de soleil sur la journée
+   *   energy: number|null,    // énergie solaire reçue sur la journée (Wh/m²)
+   *   peak: {startMs: number, radiation: number}|null  // heure la plus forte
    * }}
    */
   function parseResponse(json, dayStartMs, dayEndMs) {
-    if (!json || json.error) throw new Error((json && json.reason) || 'réponse invalide');
+    if (!json || json.error) {
+      const reason = (json && json.reason) || 'réponse invalide';
+      throw new Error(/limit exceeded/i.test(reason) ? 'limite de requêtes Open-Meteo atteinte' : reason);
+    }
     const h = json.hourly || {};
     const hours = [];
-    let total = 0;
-    let any = false;
     (h.time || []).forEach((t, i) => {
       const endMs = Date.parse(`${t}:00Z`);
       const startMs = endMs - HOUR_MS;
       if (startMs < dayStartMs || endMs > dayEndMs) return;
-      const sunshine = num(h.sunshine_duration, i);
-      hours.push({ startMs, endMs, sunshine, cloud: num(h.cloud_cover, i) });
-      if (sunshine !== null) { total += sunshine; any = true; }
+      hours.push({
+        startMs,
+        endMs,
+        radiation: num(h.shortwave_radiation, i),
+        sunshine: num(h.sunshine_duration, i),
+        cloud: num(h.cloud_cover, i),
+      });
     });
-    return { hours, sunshine: any ? total : null };
+
+    const sum = (key) => {
+      const vals = hours.map((x) => x[key]).filter((v) => v !== null);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+    };
+    // Moyenne en W/m² sur une heure = Wh/m² reçus pendant cette heure.
+    const energy = sum('radiation');
+    let peak = null;
+    for (const x of hours) {
+      if (x.radiation !== null && (!peak || x.radiation > peak.radiation)) {
+        peak = { startMs: x.startMs, radiation: x.radiation };
+      }
+    }
+    return { hours, sunshine: sum('sunshine'), energy, peak };
   }
 
   function num(arr, i) {

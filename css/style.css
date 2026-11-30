@@ -79,16 +79,26 @@ h1 {
 .digital.on-dark, .digital-date.on-dark { fill: #f1f3ff; stroke: var(--night); }
 
 /* ---- Couronne d'ensoleillement ---- */
-:root { --sun: #ffc21a; --cloud: #a3a9b8; --track: #e2e5ee; }
+:root { --track: #e2e5ee; }
 .ring-track { fill: none; stroke: var(--track); stroke-width: 20; }
 .ring-seg { stroke: var(--bg); stroke-width: 0.8; }
 #sun-ring.loading { opacity: 0.35; }
 
-.legend { font-size: 0.8rem; color: var(--muted); margin: 0.7rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; }
-.legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.ring-value {
+  font-size: 9px;
+  font-weight: 700;
+  fill: var(--ink);
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend { font-size: 0.8rem; color: var(--muted); margin-top: 0.8rem; }
+.legend p { margin: 0 0 0.35rem; display: flex; align-items: center; gap: 0.35rem; }
+.legend-bar { height: 10px; border-radius: 5px; margin: 0 0.6rem; }
+.legend-ticks { position: relative; height: 1.3em; margin: 0.15rem 0.6rem 0.35rem; }
+.legend-ticks span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 .sw { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 3px; }
-.sw.sun { background: var(--sun); }
-.sw.cloud { background: var(--cloud); }
 .sw.track { background: var(--track); }
 
 /* ---- Panneau ---- */
